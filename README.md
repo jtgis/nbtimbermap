@@ -59,6 +59,7 @@ Built with:
 
 ```
 ├── index.html          # page markup
+├── favicon.svg         # tab icon (matches the nbapps.ca logo)
 ├── css/style.css       # the whole theme (shared nbapps.ca look)
 └── js/
     ├── config.js       # service addresses, unit factors, species names
