@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>nbtimbermap</title>
+    <meta name="description" content="Timber volume, species and stand summaries for any New Brunswick parcel, from the province's forest inventory and LiDAR data.">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Open+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" crossorigin="" />
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+    <!-- Full-screen map -->
+    <div id="map"></div>
+
+    <!-- Logo / brand -->
+    <div class="map-logo">
+        <svg class="logo-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2 6 10h3l-4 6h5v6h4v-6h5l-4-6h3z"/></svg>
+        <span>nbtimbermap</span>
+    </div>
+
+    <!-- Left controls -->
+    <div class="left-controls">
+        <button id="btn-reset" class="ctrl-btn" title="Reset view" aria-label="Reset view">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9"/><polyline points="3 3 3 9 9 9"/></svg>
+        </button>
+        <button id="btn-zoom-in" class="ctrl-btn" title="Zoom in" aria-label="Zoom in">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button id="btn-zoom-out" class="ctrl-btn" title="Zoom out" aria-label="Zoom out">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button id="btn-layers" class="ctrl-btn" title="Toggle layers panel" aria-label="Toggle layers panel">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+        </button>
+        <button id="btn-locate" class="ctrl-btn" title="My location" aria-label="My location">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4m10-10h-4M2 12h4"/></svg>
+        </button>
+    </div>
+
+    <!-- Search (top right) -->
+    <div class="search-box" role="search">
+        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="search-input" type="search" placeholder="Search PAN or location" autocomplete="off" aria-label="Search by PAN or location" aria-controls="search-results">
+        <button id="search-clear" class="search-clear" aria-label="Clear search" hidden>&times;</button>
+        <ul id="search-results" class="search-results hidden" role="listbox"></ul>
+    </div>
+
+    <!-- Layers panel -->
+    <div id="layers-panel" class="layers-panel hidden">
+        <div class="legend-header">
+            <span class="legend-title">LAYERS</span>
+            <button id="layers-close" class="legend-close-btn" aria-label="Close">&times;</button>
+        </div>
+
+        <div class="legend-section-header" id="toggle-basemap">
+            <span>BASEMAP</span>
+            <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+        <div class="legend-section overlay-section" id="basemap-section">
+            <label class="overlay-opt"><input type="radio" name="basemap" value="street"> Street Map</label>
+            <label class="overlay-opt"><input type="radio" name="basemap" value="imagery" checked> Imagery</label>
+        </div>
+
+        <div class="legend-section-header" id="toggle-forest">
+            <span>PROPERTY &amp; FOREST</span>
+            <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+        <div class="legend-section overlay-section" id="forest-section">
+            <label class="overlay-opt"><input type="checkbox" data-layer="parcels" checked> Parcels (PAN) <span class="opt-note">zoom 12+</span></label>
+            <label class="overlay-opt"><input type="checkbox" data-layer="stands"><span class="swatch" style="background:#22c55e"></span> Forest stands <span class="opt-note">zoom 13+</span></label>
+            <label class="overlay-opt"><input type="checkbox" data-layer="wetland"><span class="swatch" style="background:#0ea5e9"></span> Wetlands <span class="opt-note">zoom 12+</span></label>
+            <label class="overlay-opt"><input type="checkbox" data-layer="nonforest"><span class="swatch" style="background:#ec4899"></span> Non-forest (Crown land) <span class="opt-note">zoom 12+</span></label>
+        </div>
+
+        <div class="legend-section-header" id="toggle-lidar">
+            <span>LIDAR</span>
+            <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+        <div class="legend-section overlay-section" id="lidar-section">
+            <label class="overlay-opt"><input type="checkbox" data-layer="dem"> Elevation (shaded relief)</label>
+            <label class="overlay-opt"><input type="checkbox" data-layer="dsm"> Surface model</label>
+            <label class="overlay-opt"><input type="checkbox" data-layer="hillshade"> Hillshade</label>
+            <label class="overlay-opt"><input type="checkbox" data-layer="slope"> Slope</label>
+            <label class="overlay-opt"><input type="checkbox" data-layer="chm"> Canopy height</label>
+            <label class="overlay-opt"><input type="checkbox" data-layer="dtw"> Depth to water table</label>
+        </div>
+    </div>
+
+    <!-- Report panel -->
+    <aside id="report-panel" class="report-panel hidden" aria-hidden="true" aria-labelledby="report-title">
+        <div class="sp-drag-handle"></div>
+        <div class="report-header">
+            <div>
+                <h2 id="report-title">&mdash;</h2>
+                <p id="report-subtitle" class="report-subtitle" hidden></p>
+            </div>
+            <button id="report-close" class="sp-close" aria-label="Close report">&times;</button>
+        </div>
+        <div id="report-body" class="report-body"></div>
+        <div class="report-footer">
+            <button id="report-export" class="report-btn" disabled>Export PDF</button>
+        </div>
+    </aside>
+
+    <!-- Bottom pill bar -->
+    <div class="bottom-bar">
+        <div class="bb-hint" id="bb-hint">Tap a parcel or search by PAN</div>
+        <div class="bb-divider"></div>
+        <div class="bb-buttons">
+            <button class="bb-btn active" id="bb-parcel" aria-label="Pick a parcel">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><rect x="3" y="3" width="18" height="18" rx="1"/><path d="m9 9 6 6"/></svg>
+                <span>parcel</span>
+            </button>
+            <button class="bb-btn" id="bb-draw" aria-label="Draw an area">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="4 8 12 3 20 9 17 20 7 19"/><circle cx="4" cy="8" r="1.5" fill="currentColor"/><circle cx="12" cy="3" r="1.5" fill="currentColor"/><circle cx="20" cy="9" r="1.5" fill="currentColor"/></svg>
+                <span>draw</span>
+            </button>
+            <button class="bb-btn" id="bb-clear" aria-label="Clear selection">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                <span>clear</span>
+            </button>
+            <button class="bb-btn" id="bb-help" aria-label="Help">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                <span>help</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Splash / disclaimer -->
+    <div id="splash-screen" class="splash-overlay" role="dialog" aria-modal="true" aria-labelledby="splash-title">
+        <div class="splash-card">
+            <div class="splash-icon">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M12 2 6 10h3l-4 6h5v6h4v-6h5l-4-6h3z"/></svg>
+            </div>
+            <h1 class="splash-title" id="splash-title">nbtimbermap</h1>
+            <p class="splash-subtitle">Timber volume and stand summaries for New Brunswick parcels</p>
+
+            <div class="splash-notice">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;margin-top:2px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                <p>This is an <strong>unofficial</strong> community project. Volumes are estimates from provincial inventory data, not a timber cruise, and are not a valuation.</p>
+            </div>
+
+            <p class="splash-link-label">Continue to this <strong>unofficial</strong> community site:</p>
+            <button id="splash-enter" class="splash-enter-btn splash-enter-blue">Enter nbtimbermap</button>
+
+            <div class="splash-thanks">
+                <p>Made possible by open data from:</p>
+                <div class="splash-providers">
+                    <span><strong>Government of New Brunswick</strong><br>Forest inventory, Enhanced Forest Inventory, wetlands &amp; LiDAR</span>
+                    <span><strong>Service New Brunswick</strong><br>Property parcels and assessment data via GeoNB</span>
+                </div>
+            </div>
+
+            <p class="splash-link-label">Or visit the <strong>official</strong> government site:</p>
+            <a class="splash-official-btn splash-official-neutral" href="https://geonb.snb.ca/" target="_blank" rel="noopener">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                Official GeoNB
+            </a>
+        </div>
+    </div>
+
+    <!-- Help modal -->
+    <div id="help-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="help-title">About</h3>
+                <button class="modal-close" data-close="help-modal" aria-label="Close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p>Timber volume, species mix and stand averages for any New Brunswick property, worked out from the province's forest inventory. This is an <strong>unofficial</strong> community project.</p>
+
+                <h4>How to Use</h4>
+                <ul>
+                    <li>Zoom in and tap a parcel, or search by PAN or civic location</li>
+                    <li>Tap <strong>draw</strong> to outline any area yourself; tap the first point to finish</li>
+                    <li>The report shows area, property details, merchantable volume by species and stand averages</li>
+                    <li><strong>Export PDF</strong> saves the map and report</li>
+                    <li>The <strong>Layers</strong> button (left) shows forest stands, wetlands and LiDAR layers</li>
+                </ul>
+
+                <h4>How the numbers are worked out</h4>
+                <ul>
+                    <li><strong>Volume</strong>: the Enhanced Forest Inventory net merchantable volume (m³/ha, 20 m pixels) is averaged over each forest stand inside the area, then multiplied by that stand's area. Pixels within 10 m of the edge (half a pixel) are left out of the average.</li>
+                    <li><strong>Species</strong>: each stand's volume is split by its inventory species percentages.</li>
+                    <li><strong>Cords</strong>: one cord is 128 ft³ of stacked wood (3.62 m³). Solid volume is turned into stacked volume with factors of 1.60 for softwood and 1.75 for hardwood (Nova Scotia Scaling Manual), so a cord holds about 2.3 m³ of solid softwood or 2.1 m³ of hardwood.</li>
+                    <li><strong>Forested area</strong> is where inventory stands cover the parcel, counted once even where stands overlap.</li>
+                    <li><strong>Non-forest</strong> data covers Crown land only.</li>
+                </ul>
+
+                <h4>Data Sources</h4>
+                <ul>
+                    <li><a href="https://geonb.snb.ca/" target="_blank" rel="noopener">GeoNB</a> / Service New Brunswick: property parcels (PAN) and assessment data</li>
+                    <li><a href="https://geonb.snb.ca/" target="_blank" rel="noopener">GNB Natural Resources and Energy Development</a> (via GeoNB and ArcGIS Online): forest inventory stands, Enhanced Forest Inventory, wetlands, non-forest areas, canopy height and depth to water</li>
+                    <li><a href="https://geonb.snb.ca/" target="_blank" rel="noopener">GeoNB LiDAR</a>: elevation, surface model, hillshade and slope</li>
+                    <li><a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>: imagery basemap &amp; ArcGIS services</li>
+                    <li><a href="https://www.openstreetmap.org/" target="_blank" rel="noopener">OpenStreetMap</a>: street map tiles</li>
+                </ul>
+
+                <p class="help-disclaimer">All figures are estimates from public provincial data and can differ a lot from what is on the ground. Get a timber cruise before buying or selling wood. Property details come from Service New Brunswick and may be out of date.</p>
+
+                <p class="help-more">Part of <a href="https://nbapps.ca" target="_blank" rel="noopener">nbapps.ca</a>, a set of free New Brunswick maps. Source code on <a href="https://github.com/jtgis/nbtimbermap" target="_blank" rel="noopener">GitHub</a>.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="toast toast-hidden" role="alert"></div>
+
+    <!-- Libraries -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="https://unpkg.com/esri-leaflet@3.0.12/dist/esri-leaflet.js"
+            integrity="sha384-twf8YFpk0FSzm0AmW2GRJjjnqIuQ2y86vZXh2roYI8O+kFbEBjSUDUT6U72w8shL" crossorigin=""></script>
+    <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js" crossorigin=""></script>
+    <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6.5.0/turf.min.js" crossorigin=""></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" crossorigin=""></script>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" crossorigin=""></script>
+    <!-- App -->
+    <script src="js/config.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/analysis.js"></script>
+    <script src="js/map.js"></script>
+    <script src="js/search.js"></script>
+    <script src="js/report.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
